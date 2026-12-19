@@ -216,6 +216,14 @@ again. It does nothing if the index is readable after all, and raises
 (surfaced as "Repair Failed") mid-merge, while `.git/index.lock` exists, or
 when HEAD's own objects are damaged — that last case needs manual recovery.
 
+If the current branch's ref file is garbage too (`read-tree HEAD` would say
+"Not a valid object name HEAD"), it's restored to the last commit in the
+local reflogs, keeping the old file as `.git/ref.corrupt-<timestamp>`. This
+only happens when the undamaged logs (`logs/HEAD`, `logs/refs/heads/<branch>`)
+agree on one commit and its history is readable; otherwise it raises. It
+deliberately never uses `origin/<branch>`: if that's ahead of the working
+tree, submitting afterwards would undo teammates' work.
+
 ## Explorer refresh after Sync
 
 Cloning/pulling files onto disk (Sync New Commit) doesn't switch the
