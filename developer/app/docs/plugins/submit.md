@@ -15,7 +15,7 @@ revert, commit → pull → (resolve conflicts) → push. A real always-on
   `SectionSpec(key="repo_git_status", order=20, ...)` section. Also wires
   `background_threads` (reaches into every `QThread` worker attribute the
   page owns — `_git_worker`/`_status_worker`/`_stream_worker`/
-  `_stage_worker`/`_unstage_worker`/`_revert_worker`/`_diagnostics_worker`/
+  `_stage_worker`/`_unstage_worker`/`_revert_worker`/`_repair_worker`/`_diagnostics_worker`/
   `_commit_log_worker` — for `MainWindow.closeEvent`'s shutdown cleanup) and
   `wire` — connects `sync_started`/`sync_finished`/`sync_failed` to
   `UICommandService.set_status_message` (the sidebar status line),
@@ -198,6 +198,23 @@ to stage.
 
 Right-click on a row still offers "Inspect in Explorer" (jumps to Explorer
 via `browse_file_requested`), scoped to the row under the cursor.
+
+## Repair Repo (corrupt git index)
+
+`pushButton_repair` (next to Refresh) is hidden unless `_on_status_failed`
+gets an error matching `GitService.is_index_corrupt_error` (e.g. "bad
+signature 0x00000000 / index file corrupt", typically after a power loss or
+crash mid-write). It's hidden again on repo switch or the next successful
+status read. Clicking it confirms, refuses while another writing git worker
+is running, then runs `GitService.repair_index(repo_path)` through
+`_repair_worker` with the other git-writing buttons disabled.
+
+`repair_index` rebuilds the index from HEAD in a temp file and atomically
+swaps it in, keeping the corrupt one as `.git/index.corrupt-<timestamp>`.
+The working tree is never touched; staged files just show up as Modified
+again. It does nothing if the index is readable after all, and raises
+(surfaced as "Repair Failed") mid-merge, while `.git/index.lock` exists, or
+when HEAD's own objects are damaged — that last case needs manual recovery.
 
 ## Explorer refresh after Sync
 
