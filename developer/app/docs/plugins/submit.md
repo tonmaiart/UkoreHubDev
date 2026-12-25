@@ -384,6 +384,44 @@ conflicted file (`GitService.get_conflicted_files`). Seven columns: File,
 My Avatar, My Username, My Status, Other Avatar, Other Username, Other
 Status.
 
+### An unfinished merge is never an ordinary commit
+
+Added 2026-12-25, after a cancelled conflict dialog followed by Unstage and
+Submit dropped 63 teammates' files. While `MERGE_HEAD` exists:
+
+- **Submit** never opens `CommitDialog`. It goes to
+  `_resolve_merge_conflict`, then pull and push. With no conflict left to
+  decide, it asks to finish the merge instead of showing an empty dialog.
+- Cancelling either question offers **Cancel Merge** (`_offer_merge_abort` →
+  `GitService.abort_merge`), or leaves the merge for the next Submit/Sync.
+- `GitService.commit` raises, whoever calls it. `unstage_paths` and
+  `revert_paths` raise for files the merge brings in; your own files still
+  work.
+
+`GitService._merge_state` redoes the merge in memory (`git merge-tree
+--write-tree`, Git 2.38+) and compares it with the index, because unstaging or
+staging a file erases what the index knew about the merge. An older git makes
+these methods raise rather than guess. From that:
+
+- `get_conflicted_files` also lists conflicts that were only staged: files
+  with markers, and files equal to our own version.
+- `resolve_conflict_file` works on those too, and on a side that deleted the
+  file.
+- `complete_merge` puts back every incoming file that was unstaged or
+  reverted, then commits. A file edited since keeps its edit, unstaged, and is
+  returned so the log can name it.
+- `abort_merge` keeps files staged since the pull, refuses if a merged file
+  was edited by hand, and clears unstaged incoming files that would block the
+  next pull.
+
+Outside a merge, `commit` also refuses staged files with conflict markers. It
+reads the file on disk as well as the index, since with Git LFS the index only
+holds a pointer. A marker that a teammate already pushed doesn't block a merge.
+
+Tests: `developer/app/tests/test_unfinished_merge.py`.
+
+### Where a conflict comes from
+
 Two different pulls can leave a real merge conflict (`MERGE_HEAD` present)
 behind — the Submit workflow's own pull step, and Sync's `open_or_sync`
 (2026-08-22: previously Sync's failure path just showed the raw git error

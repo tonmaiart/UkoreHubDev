@@ -56,6 +56,11 @@ $SyncBranch = "release-launcher-sync"
 $repoRoot = git rev-parse --show-toplevel
 if (-not $repoRoot) { throw "Not inside a git repository." }
 
+# 'git add -A' would mark every conflict as resolved, markers included.
+if (Test-Path (Join-Path $repoRoot ".git/MERGE_HEAD")) {
+    throw "A merge is in progress. Finish or abort it before releasing."
+}
+
 $currentBranch = git rev-parse --abbrev-ref HEAD
 if ($currentBranch -ne $SourceBranch) {
     throw "release_launcher.ps1 must be run from this repo's '$SourceBranch' branch (currently on '$currentBranch')."
